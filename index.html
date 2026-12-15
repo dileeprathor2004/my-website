@@ -1,0 +1,202 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}</style><title>My Product Picks</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style id="css">
+/* Layout: shop-window header, disclosure, search + category chips, product tags in a grid; owner tools above the grid */
+:root{--bg:#f3f6f4;--card:#fff;--fg:#14241f;--mute:#55675f;--line:#d3ded8;--accent:#0b6b50;--on:#fff;--tag:#ffd84d;--tagfg:#2b2300;--bad:#a52a1e;
+--display:"Bricolage Grotesque",system-ui,sans-serif;--body:"Figtree",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1714;--card:#17231f;--fg:#e8f1ed;--mute:#9db2a9;--line:#2b3c35;--accent:#5fd3ac;--on:#06231a;--bad:#ff9a8e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1714;--card:#17231f;--fg:#e8f1ed;--mute:#9db2a9;--line:#2b3c35;--accent:#5fd3ac;--on:#06231a;--bad:#ff9a8e;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.55 var(--body)}
+.wrap{max-width:960px;margin:0 auto;padding-block:32px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:20px}
+h1{font:800 clamp(2rem,7vw,3.4rem)/1.05 var(--display);margin:0 0 8px;text-wrap:balance;overflow-wrap:anywhere}
+h2,h3{font-family:var(--display);margin:0;overflow-wrap:anywhere}
+p{margin:0;overflow-wrap:anywhere}
+.mute{color:var(--mute)}
+.note{background:var(--tag);color:var(--tagfg);padding:10px 14px;border-radius:8px;font-size:14px}
+input,textarea{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%;min-width:0}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600}
+button,.go{font:600 15px var(--body);border-radius:8px;border:1px solid var(--accent);padding:9px 14px;background:transparent;color:var(--accent);cursor:pointer;text-decoration:none;text-align:center}
+.solid,.go{background:var(--accent);color:var(--on)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--on)}
+.panel{background:var(--card);border:2px dashed var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
+form .full{grid-column:1/-1}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:14px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.item .go{margin-top:auto}
+.meta{font-size:13px;color:var(--mute)}
+.empty{padding:40px 16px;text-align:center;border:1px solid var(--line);border-radius:12px}
+.msg{color:var(--bad);font-weight:600}
+footer{font-size:13px;color:var(--mute)}
+.bg{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:-1}
+.bg svg{position:absolute;top:100%;fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.22;animation:rise linear infinite}
+@keyframes rise{to{transform:translateY(calc(-100vh - 140px)) rotate(var(--turn))}}
+@media (prefers-reduced-motion:reduce){.bg svg{animation:none;top:var(--rest)}}
+</style>
+<link id="font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=Figtree:wght@400;600&display=swap">
+</head><body><main class="wrap" id="root"></main>
+<script type="application/json" id="data">{"title":"My Product Picks","tagline":"Products I recommend, all in one place.","disclosure":"Disclosure: These are affiliate links. I may earn a commission if you buy through them, at no extra cost to you.","links":[]}</script>
+<script id="app">
+(() => {
+let state = JSON.parse(document.getElementById('data').textContent);
+let artifact = null, panel = null, editing = -1, cat = '', query = '', msg = '', busy = false, confirmDel = -1;
+const root = document.getElementById('root');
+const h = (tag, props, ...kids) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) k in el ? el[k] = v : el.setAttribute(k, v);
+  el.append(...kids.filter(Boolean));
+  return el;
+};
+const btn = (text, onclick, cls = '') => h('button', {type: 'button', textContent: text, onclick, className: cls, disabled: busy});
+const safeUrl = s => { try { const u = new URL(s.trim()); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; } };
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+
+function doc(next) {
+  const own = id => document.getElementById(id).outerHTML;
+  const json = JSON.stringify(next).replace(/</g, '\\u003c');
+  const end = '</scr' + 'ipt>';
+  return '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body>'
+    + '<title>My Product Picks</title><meta name="claude:viewport-fit-sides" content="cover">' + own('css') + own('font')
+    + '<main class="wrap" id="root"></main><script type="application/json" id="data">' + json + end + own('app') + '</body></html>';
+}
+async function save(next) {
+  busy = true; msg = ''; render(true);
+  try {
+    await artifact.publish(doc(next));
+    state = next; panel = null; editing = confirmDel = -1;
+  } catch (e) {
+    msg = 'Not saved (' + (e && e.code || 'error') + '). Your text is still here. Copy it, reload the page and try again.';
+  }
+  busy = false; render(msg !== '');
+}
+const copy = () => structuredClone(state);
+
+function field(id, label, value = '', opts = {}) {
+  const input = h(opts.area ? 'textarea' : 'input', {id, value, placeholder: opts.hint || ''});
+  if (opts.area) input.rows = opts.rows || 3;
+  if (opts.required) input.required = true;
+  return h('label', {className: opts.full ? 'full' : ''}, label, input);
+}
+function form(onsubmit, submitText, ...fields) {
+  return h('form', {onsubmit: e => { e.preventDefault(); onsubmit(id => e.target.querySelector('#' + id).value.trim()); }},
+    ...fields,
+    h('div', {className: 'row full'},
+      h('button', {type: 'submit', className: 'solid', textContent: busy ? 'Saving…' : submitText, disabled: busy}),
+      btn('Cancel', () => { panel = null; editing = -1; msg = ''; render(); })));
+}
+function fail(text) { msg = text; document.getElementById('msg').textContent = text; }
+
+function panelBody() {
+  if (panel === 'one') {
+    const x = state.links[editing] || {};
+    return form(v => {
+      const url = safeUrl(v('url'));
+      if (!v('name') || !url) return fail('Add a product name and a full link starting with https://');
+      const next = copy(), item = {name: v('name'), url, category: v('category'), note: v('note')};
+      editing < 0 ? next.links.unshift(item) : next.links[editing] = item;
+      save(next);
+    }, editing < 0 ? 'Publish link' : 'Save changes',
+      field('name', 'Product name', x.name, {required: true}),
+      field('url', 'Affiliate link', x.url, {required: true, hint: 'https://…'}),
+      field('category', 'Category (optional)', x.category, {hint: 'Tech, Home, Beauty'}),
+      field('note', 'Why you recommend it (optional)', x.note));
+  }
+  if (panel === 'many') return form(v => {
+    const items = [], bad = [];
+    v('bulk').split('\n').map(l => l.trim()).filter(Boolean).forEach((line, i) => {
+      const parts = line.split('|').map(p => p.trim());
+      const at = parts.findIndex(p => safeUrl(p));
+      if (at < 0) return bad.push(i + 1);
+      const url = safeUrl(parts[at]); parts.splice(at, 1);
+      items.push({name: parts[0] || host(url), url, category: parts[1] || '', note: parts[2] || ''});
+    });
+    if (bad.length) return fail('No https:// link found on line ' + bad.join(', ') + '.');
+    if (!items.length) return fail('Paste at least one link.');
+    const next = copy(); next.links.unshift(...items); save(next);
+  }, 'Publish all', field('bulk', 'One product per line: Name | Link | Category', '', {area: true, rows: 8, full: true, hint: 'Product name | https://your-link | Category'}));
+  return form(v => {
+    const next = copy();
+    Object.assign(next, {title: v('title') || state.title, tagline: v('tagline'), disclosure: v('disclosure') || state.disclosure});
+    save(next);
+  }, 'Save page text',
+    field('title', 'Website name', state.title, {full: true}),
+    field('tagline', 'Short intro', state.tagline, {full: true}),
+    field('disclosure', 'Affiliate disclosure', state.disclosure, {area: true, full: true}));
+}
+
+function card(x, i) {
+  const tools = artifact && h('div', {className: 'row'},
+    btn('Edit', () => { panel = 'one'; editing = i; msg = ''; render(); root.querySelector('.panel').scrollIntoView(); }),
+    btn(confirmDel === i ? 'Confirm delete' : 'Delete', () => {
+      if (confirmDel !== i) { confirmDel = i; return render(true); }
+      const next = copy(); next.links.splice(i, 1); save(next);
+    }));
+  return h('article', {className: 'item'},
+    h('p', {className: 'meta', textContent: [x.category, host(x.url)].filter(Boolean).join(' · ')}),
+    h('h3', {textContent: x.name}),
+    x.note && h('p', {className: 'mute', textContent: x.note}),
+    h('a', {className: 'go', href: safeUrl(x.url) || '#', target: '_blank', rel: 'sponsored nofollow noopener', textContent: 'View product'}),
+    tools);
+}
+function list(box) {
+  const q = query.toLowerCase();
+  const shown = state.links.map((x, i) => [x, i]).filter(([x]) =>
+    (!cat || x.category === cat) && [x.name, x.note, x.category].join(' ').toLowerCase().includes(q));
+  box.className = shown.length ? 'grid' : 'empty';
+  box.replaceChildren(...(shown.length ? shown.map(([x, i]) => card(x, i)) :
+    [h('p', {textContent: !state.links.length ? (artifact ? 'No products yet. Choose “Add link” to publish your first one.' : 'No products yet. Check back soon.') : 'Nothing matches your search.'})]));
+}
+function render(keep) {
+  const kept = keep ? [...root.querySelectorAll('.panel input,.panel textarea')].map(e => [e.id, e.value]) : [];
+  const cats = [...new Set(state.links.map(x => x.category).filter(Boolean))].sort();
+  if (!cats.includes(cat)) cat = '';
+  const box = h('section');
+  const open = p => () => { panel = p; editing = -1; msg = ''; render(); };
+  root.replaceChildren(...[
+    h('header', {}, h('h1', {textContent: state.title}), h('p', {className: 'mute', textContent: state.tagline})),
+    h('p', {className: 'note', textContent: state.disclosure}),
+    artifact && h('section', {className: 'panel'},
+      h('p', {className: 'meta', textContent: 'Owner tools. Visitors do not see this box.'}),
+      h('div', {className: 'row'}, btn('Add link', open('one'), 'solid'), btn('Add many', open('many')), btn('Edit page text', open('text'))),
+      panel && panelBody(),
+      h('p', {id: 'msg', className: 'msg', role: 'alert', textContent: msg})),
+    state.links.length && h('input', {id: 'search', type: 'search', placeholder: 'Search products', value: query, 'aria-label': 'Search products', oninput: e => { query = e.target.value; list(box); }}),
+    cats.length && h('div', {className: 'row'}, ...['', ...cats].map(c => {
+      const b = h('button', {type: 'button', className: 'chip', textContent: c || 'All', onclick: () => { cat = c; render(true); }});
+      b.setAttribute('aria-pressed', cat === c); return b;
+    })),
+    box,
+    h('footer', {textContent: 'Prices and availability are set by the seller and can change.'})
+  ].filter(Boolean));
+  list(box);
+  for (const [id, v] of kept) { const e = document.getElementById(id); if (e) e.value = v; }
+}
+const shapes = [
+  'M4 5q4-2 8 1 4-3 8-1v14q-4-2-8 1-4-3-8-1zM12 6v14',
+  'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4',
+  'M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H4zM17 14h3v6h-3z',
+  'M5 8h14l-1 13H6zM9 10V6a3 3 0 0 1 6 0v4',
+  'M5 8h11v9a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a3 3 0 0 1 0 6h-2M9 3v2M13 3v2',
+  'M7 3h10v18H7zM11 18h2',
+  'M7 7h10v10H7zM9 7l1-4h4l1 4M9 17l1 4h4l1-4M12 10v2l2 1',
+  'M3 8h4l2-3h6l2 3h4v12H3zM12 10a4 4 0 1 0 .1 0'];
+const bg = document.createElement('div');
+bg.className = 'bg'; bg.setAttribute('aria-hidden', 'true');
+for (let i = 0; i < 18; i++) {
+  const size = 34 + (i * 13) % 40, time = 18 + (i * 7) % 17;
+  bg.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 24 24" width="${size}" height="${size}" style="left:${(i * 37) % 94}%;animation-duration:${time}s;animation-delay:-${(i * 11) % time}s;--turn:${i % 2 ? 200 : -160}deg;--rest:${(i * 29) % 92}%"><path d="${shapes[i % shapes.length]}"/></svg>`);
+}
+document.body.append(bg);
+render();
+(async () => {
+  if (!window.claude?.use) return;
+  const [a, user] = await Promise.all([window.claude.use('artifact'), window.claude.use('user')]);
+  if (a && user && await user.canEdit()) { artifact = a; render(true); }
+})();
+})();
+</script>
+</body></html>
